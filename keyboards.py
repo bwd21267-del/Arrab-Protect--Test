@@ -17,8 +17,8 @@ def main_commands_kb():
             InlineKeyboardButton("• الألعاب السريعة •", callback_data="games_menu")
         ],
         [
-            InlineKeyboardButton("🦅 سورس العرّاب", url=f"https://t.me{SOURCE_CHANNEL}"),
-            InlineKeyboardButton("📢 التحديثات", url=f"https://t.me{UPDATES_CHANNEL}")
+            InlineKeyboardButton("🦅 سورس العرّاب", url=f"https://t.me/{SOURCE_CHANNEL}"),
+            InlineKeyboardButton("📢 التحديثات", url=f"https://t.me/{UPDATES_CHANNEL}")
         ]
     ])
 
