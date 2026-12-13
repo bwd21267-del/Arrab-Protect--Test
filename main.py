@@ -17,10 +17,10 @@ app = Client(
 async def start_private(client, message):
     kb = InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("🦅 قناة السورس", url=f"https://t.me{SOURCE_CHANNEL}"),
-            InlineKeyboardButton("📢 التحديثات", url=f"https://t.me{UPDATES_CHANNEL}")
+            InlineKeyboardButton("🦅 قناة السورس", url=f"https://t.me/{SOURCE_CHANNEL}"),
+            InlineKeyboardButton("📢 التحديثات", url=f"https://t.me/{UPDATES_CHANNEL}")
         ],
-        [InlineKeyboardButton("👤 مطور السورس", url=f"https://t.me{OWNER_USERNAME}")]
+        [InlineKeyboardButton("👤 مطور السورس", url=f"https://t.me/{OWNER_USERNAME}")]
     ])
     await message.reply(
         f"🦅 **أهلاً بك في بوت الحماية — سورس العرّاب**\n\n"
