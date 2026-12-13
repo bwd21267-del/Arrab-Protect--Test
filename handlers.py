@@ -33,7 +33,7 @@ def main_commands_kb():
             InlineKeyboardButton("القفل / الفتح", callback_data="locks_menu")
         ],
         [
-            InlineKeyboardButton("سورس العرّاب - AL ARRAB", url=f"https://t.me{SOURCE_CHANNEL}")
+            InlineKeyboardButton("سورس العرّاب - AL ARRAB", url=f"https://t.me/{SOURCE_CHANNEL}")
         ]
     ])
 
