@@ -4,6 +4,7 @@ import os
 DB_FILE = "arrab_data.json"
 
 RANKS = {
+    "source_dev": 7,
     "dev": 6,
     "owner": 5,
     "creator": 4,
@@ -14,7 +15,8 @@ RANKS = {
 }
 
 RANK_NAMES = {
-    "dev": "المطور الأساسي",
+    "source_dev": "مطور السورس الأساسي",
+    "dev": "مطور البوت",
     "owner": "مالك المجموعة",
     "creator": "منشئ",
     "manager": "مدير",
@@ -25,9 +27,30 @@ RANK_NAMES = {
 
 def load_data():
     if not os.path.exists(DB_FILE):
-        return {"groups": {}, "users": {}}
+        return {
+            "groups": {},
+            "users": {},
+            "bot_settings": {
+                "auto_activate": False,
+                "force_sub": "",
+                "global_banned": [],
+                "global_muted": [],
+                "global_replies": {},
+                "is_vip_bot": False
+            }
+        }
     with open(DB_FILE, "r", encoding="utf-8") as f:
-        return json.load(f)
+        data = json.load(f)
+    if "bot_settings" not in data:
+        data["bot_settings"] = {
+            "auto_activate": False,
+            "force_sub": "",
+            "global_banned": [],
+            "global_muted": [],
+            "global_replies": {},
+            "is_vip_bot": False
+        }
+    return data
 
 def save_data(data):
     with open(DB_FILE, "w", encoding="utf-8") as f:
@@ -39,14 +62,33 @@ def ensure_group(data, chat_id):
         data["groups"][cid] = {
             "active": False,
             "locks": {},
+            "toggles": {
+                "id_cmd": True, "welcome": True, "games": True,
+                "replies": True, "warn": True, "kickme": True,
+                "bio": True, "demote_me": True, "dev_call": True,
+                "owner_call": True, "decor": True, "fun": True
+            },
             "ranks": {},
             "aliases": {},
-            "welcome": "أهلاً بك يا {name} في مجموعتنا 🦅",
-            "rules": "الالتزام بالاحترام وعدم إرسال الروابط المشبوهة.",
-            "shield": True
+            "banned_words": [],
+            "welcome_text": "أهلاً بك يا {name} في مجموعتنا 🦅",
+            "rules_text": "الالتزام بالاحترام وعدم إرسال الروابط المشبوهة."
         }
     return data["groups"][cid]
 
+def ensure_user(data, user_id):
+    uid = str(user_id)
+    if uid not in data["users"]:
+        data["users"][uid] = {
+            "bank_acc": False,
+            "money": 0,
+            "loan": 0,
+            "points": 0,
+            "msgs": 0,
+            "steals": 0,
+            "items": {}
+        }
+    return data["users"][uid]
 def is_group_active(chat_id):
     data = load_data()
     return data["groups"].get(str(chat_id), {}).get("active", False)
@@ -57,7 +99,9 @@ def set_group_active(chat_id, status: bool):
     g["active"] = status
     save_data(data)
 
-def get_user_rank(chat_id, user_id, owner_id):
+def get_user_rank(chat_id, user_id, owner_id, source_dev_id):
+    if user_id == source_dev_id:
+        return "source_dev"
     if user_id == owner_id:
         return "dev"
     data = load_data()
@@ -88,9 +132,21 @@ def set_lock(chat_id, lock_name, status: bool):
     save_data(data)
 
 def toggle_lock(chat_id, lock_name):
-    current = get_lock(chat_id, lock_name)
-    set_lock(chat_id, lock_name, not current)
-    return not current
+    cur = get_lock(chat_id, lock_name)
+    set_lock(chat_id, lock_name, not cur)
+    return not cur
+
+def get_toggle(chat_id, tog_name):
+    data = load_data()
+    return data["groups"].get(str(chat_id), {}).get("toggles", {}).get(tog_name, True)
+
+def toggle_feature(chat_id, tog_name):
+    data = load_data()
+    g = ensure_group(data, chat_id)
+    cur = g["toggles"].get(tog_name, True)
+    g["toggles"][tog_name] = not cur
+    save_data(data)
+    return not cur
 
 def add_alias(chat_id, new_cmd, old_cmd):
     data = load_data()
@@ -101,17 +157,16 @@ def add_alias(chat_id, new_cmd, old_cmd):
 def remove_alias(chat_id, new_cmd):
     data = load_data()
     g = ensure_group(data, chat_id)
-    removed = g["aliases"].pop(new_cmd.strip(), None)
+    ok = g["aliases"].pop(new_cmd.strip(), None)
     save_data(data)
-    return removed is not None
+    return ok is not None
 
 def resolve_command(chat_id, text):
     if not text:
         return ""
     clean = text.strip()
     data = load_data()
-    aliases = data["groups"].get(str(chat_id), {}).get("aliases", {})
-    return aliases.get(clean, clean)
+    return data["groups"].get(str(chat_id), {}).get("aliases", {}).get(clean, clean)
 
 def get_aliases(chat_id):
     data = load_data()
@@ -123,23 +178,19 @@ def clear_aliases(chat_id):
     g["aliases"] = {}
     save_data(data)
 
-def add_points(user_id, pts=1):
+def add_stat(user_id, field, amount=1):
     data = load_data()
-    uid = str(user_id)
-    data["users"][uid] = data["users"].get(uid, 0) + pts
+    u = ensure_user(data, user_id)
+    u[field] = max(0, u.get(field, 0) + amount)
     save_data(data)
-    return data["users"][uid]
+    return u[field]
 
-def set_points(user_id, pts):
+def get_user_info(user_id):
     data = load_data()
-    data["users"][str(user_id)] = max(0, pts)
+    return ensure_user(data, user_id)
+
+def update_user_field(user_id, field, value):
+    data = load_data()
+    u = ensure_user(data, user_id)
+    u[field] = value
     save_data(data)
-
-def get_points(user_id):
-    data = load_data()
-    return data["users"].get(str(user_id), 0)
-
-def get_top_users(limit=10):
-    data = load_data()
-    sorted_u = sorted(data["users"].items(), key=lambda x: x[1], reverse=True)
-    return sorted_u[:limit]
