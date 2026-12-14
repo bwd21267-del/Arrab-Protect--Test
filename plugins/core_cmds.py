@@ -1,20 +1,21 @@
 from pyrogram import Client, filters
-from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from pyrogram.enums import ChatMemberStatus
-from config import OWNER_ID, SOURCE_CHANNEL, SECURITY_CHANNEL
+from config import OWNER_ID, SOURCE_DEV_ID, SOURCE_CHANNEL
 from database import (
     is_group_active, set_group_active, get_user_rank, set_user_rank, RANKS,
-    toggle_lock, add_alias, remove_alias, get_aliases, clear_aliases,
-    resolve_command, load_data
+    toggle_lock, toggle_feature, add_alias, remove_alias, get_aliases,
+    clear_aliases, resolve_command, load_data
 )
-from gold_ui import send_or_edit_menu, send_or_edit_locks
+from gold_ui import (
+    send_or_edit_menu, send_menu_section, send_or_edit_locks, send_or_edit_toggles
+)
 
 PENDING_ALIAS = {}
 
 async def has_admin_power(client, chat_id, user_id):
-    if user_id == OWNER_ID:
+    if user_id in [OWNER_ID, SOURCE_DEV_ID]:
         return True
-    r = get_user_rank(chat_id, user_id, OWNER_ID)
+    r = get_user_rank(chat_id, user_id, OWNER_ID, SOURCE_DEV_ID)
     if RANKS.get(r, 0) >= 2:
         return True
     try:
@@ -62,7 +63,7 @@ async def core_and_alias_handler(client, message):
         if is_group_active(cid):
             return await message.reply("• المجموعة مفعّلة من قبل في سورس العرّاب 🦅")
         set_group_active(cid, True)
-        if uid != OWNER_ID:
+        if uid not in [OWNER_ID, SOURCE_DEV_ID]:
             set_user_rank(cid, uid, "owner")
         return await message.reply(
             f"🦅 **تم تفعيل المجموعة بنجاح في سورس العرّاب!**\n\n"
@@ -115,7 +116,7 @@ async def core_and_alias_handler(client, message):
         clear_aliases(cid)
         return await message.reply("🗑️ تم مسح جميع الأوامر المضافة في المجموعة بنجاح.")
 
-    if uid == OWNER_ID:
+    if uid in [OWNER_ID, SOURCE_DEV_ID]:
         if cmd == "الاحصائيات":
             data = load_data()
             active_g = sum(1 for g in data["groups"].values() if g.get("active"))
@@ -138,42 +139,41 @@ async def core_and_alias_handler(client, message):
                         pass
             return await message.reply(f"✅ تمت الإذاعة بنجاح إلى **{sent}** مجموعة مفعّلة.")
 
-@Client.on_callback_query()
-async def all_callbacks(client, query):
+@Client.on_callback_query(~filters.regex(r"^pv_"))
+async def all_group_callbacks(client, query):
     cid = query.message.chat.id
     uid = query.from_user.id
     data = query.data
 
-    back_btn = InlineKeyboardMarkup([[InlineKeyboardButton("رجوع للاوامر", callback_data="back_main")]])
-
-    menus = {
-        "cmd_m1": "🛡️ **1 — أوامر الحماية :**\n\n• `تفعيل` / `تعطيل`\n• `طرد` / `حظر` / `فك الحظر` (بالرد)\n• `كتم` / `الغاء الكتم` (بالرد)\n• `تقييد` / `الغاء التقييد` (بالرد)",
-        "cmd_m2": "👮 **2 — أوامر الأدمنية :**\n\n• `رفع ادمن` / `تنزيل ادمن` (بالرد)\n• `تنزيل الكل` (سحب جميع الرتب بالرد)\n• `الادمنيه` / `تثبيت` / `الغاء التثبيت` / `مسح`",
-        "cmd_m3": "🎖️ **3 — أوامر المدراء :**\n\n• `رفع مدير` / `تنزيل مدير` (بالرد)\n• `رفع مميز` / `تنزيل مميز` (بالرد)\n• `قفل الكل` / `فتح الكل`\n• `المدراء` / `المميزين`",
-        "cmd_m4": "👑 **4 — أوامر المنشئين :**\n\n• `رفع منشئ` / `تنزيل منشئ` (بالرد)\n• `تعيين الترحيب` + النص\n• `تعيين القوانين` + النص\n• `المنشئين` / `الترحيب` / `القوانين`",
-        "cmd_m5": "💎 **5 — أوامر المالكين :**\n\n• `رفع مالك` / `تنزيل مالك` (بالرد)\n• `المالكين` / `رتبتي`",
-        "cmd_m6": "🎭 **6 — أوامر التحشيش :**\n\n• `زواج` / `طلاق` (بالرد)\n• `نسبة الحب` / `نسبة الجمال` / `نسبة الرجولة`\n• `كشف` (بالرد)",
-        "cmd_m7": "🎪 **7 — أوامر التسلية :**\n\n• `ايدي` : بطاقتك الكاملة\n• `بوت` / `كيفك` / `هلا`\n• `غنيلي` / `نكتة` / `حكمة`",
-        "cmd_m8": "💰 **8 — أوامر البنك :**\n\n• `راتب` / `بخشيش` / `رصيدي`\n• `استثمار` + المبلغ / `مضاربة` + المبلغ\n• `سرقة` (بالرد) / `تحويل` + المبلغ (بالرد)\n• `التوب` : أغنى 10 أعضاء",
-        "cmd_m9": "🧹 **9 — أوامر التنظيف والاختصارات :**\n\n• `مسح` (بالرد)\n• `اضف امر` : إضافة اختصار مخصص\n• `مسح امر` + الاختصار\n• `الاوامر المضافه` / `مسح الاوامر المضافه`",
-        "cmd_m10": f"🛡️ **10 — درع الأمان الرقمي (حصري) :**\n\n• حذف روابط التصيد والاحتيال تلقائياً.\n• منع الملفات التطبيقية المجهولة (.apk / .exe).\n• `فحص` (بالرد على أي رابط أو ملف لفحصه).\n• قناة الأمان : @{SECURITY_CHANNEL}",
-        "cmd_m11": "🦅 **11 — أوامر المطور الأساسي :**\n\n• `الاحصائيات` : إحصائيات السورس\n• `اذاعة` + الرسالة : نشر لجميع المجموعات\n• التحكم الكامل بجميع الرتب",
-        "cmd_games": "🎮 **قسم الألعاب التفاعلية :**\n\n• `كت تويت` : أسئلة تفاعلية\n• `صراحة` : أسئلة جريئة\n• `اسئلة` : أسئلة ثقافية",
-        "toggle_menu": "⚡ **أوامر التفعيل والتعطيل :**\n\n• أرسل في المجموعة : `تفعيل`\n• لإيقاف البوت أرسل : `تعطيل`"
-    }
-
     if data == "back_main":
         await send_or_edit_menu(cid, query.message.id, True)
-    elif data == "locks_menu":
+    elif data == "locks_menu" or data == "locks_p1":
         if not await has_admin_power(client, cid, uid):
             return await query.answer("• هذه القائمة للإدارة والمشرفين فقط!", show_alert=True)
-        await send_or_edit_locks(cid, query.message.id)
-    elif data.startswith("toggle_"):
+        await send_or_edit_locks(cid, query.message.id, page=1)
+    elif data == "locks_p2":
         if not await has_admin_power(client, cid, uid):
             return await query.answer("• هذه القائمة للإدارة والمشرفين فقط!", show_alert=True)
-        key = data.replace("toggle_", "")
-        new_state = toggle_lock(cid, key)
-        await query.answer("🔴 تم القفل بنجاح" if new_state else "🟢 تم الفتح بنجاح")
-        await send_or_edit_locks(cid, query.message.id)
-    elif data in menus:
-        await query.message.edit_text(menus[data], reply_markup=back_btn)
+        await send_or_edit_locks(cid, query.message.id, page=2)
+    elif data.startswith("lk_"):
+        if not await has_admin_power(client, cid, uid):
+            return await query.answer("• هذه القائمة للإدارة والمشرفين فقط!", show_alert=True)
+        parts = data.split("_", 2)
+        page = int(parts[1])
+        key = parts[2]
+        new_st = toggle_lock(cid, key)
+        await query.answer("🔴 تم القفل بنجاح" if new_st else "🟢 تم الفتح بنجاح")
+        await send_or_edit_locks(cid, query.message.id, page=page)
+    elif data == "toggle_menu":
+        if not await has_admin_power(client, cid, uid):
+            return await query.answer("• هذه القائمة للإدارة والمشرفين فقط!", show_alert=True)
+        await send_or_edit_toggles(cid, query.message.id)
+    elif data.startswith("tg_"):
+        if not await has_admin_power(client, cid, uid):
+            return await query.answer("• هذه القائمة للإدارة والمشرفين فقط!", show_alert=True)
+        key = data.replace("tg_", "")
+        new_st = toggle_feature(cid, key)
+        await query.answer("🟢 تم التفعيل بنجاح" if new_st else "🔴 تم التعطيل بنجاح")
+        await send_or_edit_toggles(cid, query.message.id)
+    elif data.startswith("cmd_"):
+        await send_menu_section(cid, query.message.id, data)
